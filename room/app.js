@@ -3217,6 +3217,29 @@
     return false;
   }
 
+  const WEB_NUDGE_SEEN_KEY = 'gaapcin_web_nudge_seen_v1';
+  const WEB_BANNER_DISMISSED_KEY = 'gaapcin_web_banner_dismissed_at_v1';
+  const WEB_BANNER_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+  function hasSeenWebNudge() {
+    if (webNudgeShownThisSession) return true;
+    try {
+      return localStorage.getItem(WEB_NUDGE_SEEN_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isWebBannerDismissed() {
+    if (webBannerDismissed) return true;
+    try {
+      const ts = Number(localStorage.getItem(WEB_BANNER_DISMISSED_KEY)) || 0;
+      return ts > 0 && (Date.now() - ts) < WEB_BANNER_COOLDOWN_MS;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function initWebAppDownloadUi() {
     if (!isWebLinkVersion()) return; // Only show App Store download promos on the Web Link version
 
@@ -3237,7 +3260,7 @@
       if ($('btnNudgeDownloadApp')) $('btnNudgeDownloadApp').textContent = '📱 查看 iOS App 詳情';
     }
 
-    if ($('webAppBanner') && !webBannerDismissed) {
+    if ($('webAppBanner') && !isWebBannerDismissed()) {
       $('webAppBanner').style.display = 'flex';
     }
     if ($('webSettleDownloadCard')) $('webSettleDownloadCard').style.display = 'block';
@@ -3247,13 +3270,15 @@
   if ($('btnCloseWebBanner')) {
     $('btnCloseWebBanner').addEventListener('click', () => {
       webBannerDismissed = true;
+      try { localStorage.setItem(WEB_BANNER_DISMISSED_KEY, String(Date.now())); } catch (e) {}
       if ($('webAppBanner')) $('webAppBanner').style.display = 'none';
     });
   }
 
   function maybeShowWebDownloadNudge() {
-    if (!isWebLinkVersion() || webNudgeShownThisSession) return;
+    if (!isWebLinkVersion() || hasSeenWebNudge()) return;
     webNudgeShownThisSession = true;
+    try { localStorage.setItem(WEB_NUDGE_SEEN_KEY, '1'); } catch (e) {}
     setTimeout(() => {
       if (document.querySelector('.sheet-backdrop.open') || $('confirmDialog').classList.contains('open')) return;
       openSheet('sheetWebDownloadNudge');
