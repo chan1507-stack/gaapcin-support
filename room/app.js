@@ -81,8 +81,10 @@
     return CURRENCIES.some((c) => c.code === code);
   }
 
+  let state = null;
+
   function getSavedCustomCurrencies() {
-    if (typeof state === 'undefined' || !state || !Array.isArray(state.customCurrencies)) return [];
+    if (!state || !Array.isArray(state.customCurrencies)) return [];
     return state.customCurrencies;
   }
 
@@ -506,7 +508,7 @@
     }
   }
 
-  let state = loadState();
+  state = loadState();
 
   function saveState() {
     try {
