@@ -6,7 +6,7 @@
   const TIP_PRODUCT_ID = 'com.chan1507.gaapcin.tip.coffee18';
   const PRO_FREE_HISTORY_LIMIT = 3;
   // Fill in your numeric Apple ID after creating the app in App Store Connect (e.g. '6844927134')
-  const APP_STORE_ID = '';
+  const APP_STORE_ID = '6847173751';
 
   const CATEGORIES = [
     { id: 'food', icon: '🍜', label: '餐飲' },
