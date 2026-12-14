@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="夾錢">
+  <meta name="theme-color" content="#132A3E">
+  <script>window.GAAPCIN_WEB_LINK_MODE = true;</script>
+  <title>夾錢 · 極簡旅行／飯局 AA 分帳</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Web-Only Smart App Download Banner (hidden inside native iOS App) -->
+    <div class="web-app-banner" id="webAppBanner" style="display:none;" role="region" aria-label="下載夾錢 iOS App">
+      <div class="wab-left">
+        <div class="wab-icon" aria-hidden="true">夾</div>
+        <div class="wab-text">
+          <div class="wab-title">夾錢 · AA分帳 <span class="wab-tag">iOS App</span></div>
+          <div class="wab-sub" id="wabSubText">免登入離線永久保存・1 秒開房・2x 高清長圖</div>
+        </div>
+      </div>
+      <div class="wab-right">
+        <a class="wab-cta" id="btnBannerDownloadApp" href="https://chan1507-stack.github.io/gaapcin-support/" target="_blank" rel="noopener">免費下載</a>
+        <button type="button" class="wab-close" id="btnCloseWebBanner" aria-label="關閉下載提示">✕</button>
+      </div>
+    </div>
+
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand-wrap">
+          <div class="brand-tile" aria-hidden="true">夾</div>
+          <div class="brand-text">
+            <h1 class="brand-title" id="headerTripTitle">夾錢 · AA分帳</h1>
+            <div class="brand-sub" id="headerTripSummary">🍽 飯局 · HKD · 4人 · 0 筆</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="icon-pill-btn" id="btnEditMembers">👥 成員</button>
+          <button type="button" class="icon-pill-btn primary-pill" id="btnNewTrip">＋ 新活動</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Live Collaborative Room Status Strip (visible when room is active) -->
+    <div class="collab-strip" id="collabStrip" style="display:none;">
+      <div class="collab-strip-left">
+        <span class="collab-dot" id="collabDot"></span>
+        <div class="collab-strip-text">
+          <div class="collab-strip-title" id="collabStripTitle">多人即時同步中</div>
+          <div class="collab-strip-sub" id="collabStripSub">雲端保存 30 日 · 即時同步各人消費</div>
+        </div>
+      </div>
+      <div class="collab-strip-actions">
+        <button type="button" class="collab-pill-btn" id="btnStripPickMe">👤 我係…</button>
+        <button type="button" class="collab-pill-btn primary" id="btnStripOpenRoom">QR 邀請</button>
+      </div>
+    </div>
+
+    <!-- Main Tab Panels -->
+    <main class="app-main">
+      <!-- TAB 1: EXPENSES -->
+      <section class="tab-panel active" id="tab-expenses">
+        <!-- Hero Summary -->
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="hero-label">總消費（<span id="heroBaseCurrency">HKD</span>）</div>
+              <div class="hero-total tabular" id="heroTotalAmount">HK$0</div>
+            </div>
+            <div class="hero-right">
+              <span class="trip-type-badge" id="heroTripBadge">🍽 飯局</span>
+              <div class="hero-avg tabular" id="heroAvgAmount">人均 HK$0</div>
+            </div>
+          </div>
+          <div class="hero-fx-strip" id="heroFxStrip" style="display:none;"></div>
+          <div class="hero-actions">
+            <button type="button" class="btn-primary btn-add-main" id="btnOpenExpense">＋ 記一筆消費</button>
+            <button type="button" class="btn-soft-icon" id="btnQuickFx" title="匯率設定">💱 匯率</button>
+            <button type="button" class="btn-soft-icon" id="btnUndoExpense" title="復原上一筆">↩ 復原</button>
+          </div>
+          <button type="button" class="hero-collab-bar" id="btnHeroCollab">
+            <span class="hero-collab-left" id="heroCollabText">🔗 多人掃 QR 一齊記帳（30 日同步）</span>
+            <span class="hero-collab-arrow" id="heroCollabAction">開房 / 加入 →</span>
+          </button>
+        </div>
+
+        <!-- Member Balance Overview -->
+        <div class="section-head">
+          <h2 class="section-title">成員收支概覽（點選即由佢墊支記帳）</h2>
+          <span class="section-meta" id="memberCountMeta">4 人</span>
+        </div>
+        <div class="members-grid" id="membersGrid"></div>
+
+        <!-- Quick Go Settle Bar -->
+        <div class="quick-settle-bar" id="quickSettleBar">
+          <div class="quick-settle-info">
+            <strong id="quickSettleHeadline">尚未有轉帳項目</strong>
+            <span id="quickSettleSub">記完消費即自動計算最少轉帳次數</span>
+          </div>
+          <button type="button" class="btn-accent-sm" id="btnGoSettle">去結算 →</button>
+        </div>
+
+        <!-- Expense List -->
+        <div class="section-head">
+          <h2 class="section-title">消費明細</h2>
+          <span class="section-meta tabular" id="expenseCountLabel">共 0 筆</span>
+        </div>
+        <div id="expenseList"></div>
+      </section>
+
+      <!-- TAB 2: SETTLE -->
+      <section class="tab-panel" id="tab-settle">
+        <div class="balance-banner" id="balanceBanner">
+          <span>✓ 總帳零和驗算平衡 ($0)</span>
+          <span class="tabular">4人 · 共 0 筆</span>
+        </div>
+
+        <!-- Minimum Transfers Card -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">💸 最少轉帳找數方案</h2>
+              <p class="card-desc" id="transferCountHint">重用最少轉帳演算法，點擊項目可打勾標記已找數</p>
+            </div>
+            <button type="button" class="mini-ghost-btn" id="btnResetPaid" style="display:none;">重設打勾</button>
+          </div>
+          <div id="transferList"></div>
+        </div>
+
+        <!-- Member Breakdown Card -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">📊 各人收支明細</h2>
+              <p class="card-desc">實付減應付 ＝ 最終淨額（＋要收返，−要補俾人）</p>
+            </div>
+          </div>
+          <div id="settleMemberBreakdown"></div>
+        </div>
+
+        <!-- WhatsApp / PayMe / FPS Share Card -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">📤 一鍵發去 WhatsApp / 催數</h2>
+              <p class="card-desc">支援精簡文字、詳細帳單及高清結算長圖卡片</p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inputPayNote">💳 收款備註（FPS 轉數快 / PayMe 電話或連結）</label>
+            <input type="text" id="inputPayNote" class="text-input" placeholder="例：FPS 9123 4567 (Sam) / payme.hsbc/sam">
+          </div>
+
+          <div class="seg-control" id="segShareStyle">
+            <button type="button" class="seg-btn active" data-val="compact">精簡催數版</button>
+            <button type="button" class="seg-btn" data-val="detailed">詳細帳單版</button>
+          </div>
+
+          <pre class="share-preview" id="sharePreview"></pre>
+
+          <div class="share-btn-grid">
+            <button type="button" class="btn-primary" id="btnCopyShare">📋 複製文字</button>
+            <button type="button" class="btn-secondary" id="btnNativeShare">📤 原生分享</button>
+          </div>
+          <button type="button" class="btn-card-export" id="btnOpenShareCard">🖼 生成高清結算長圖卡片（Send 去 Group）</button>
+        </div>
+
+        <!-- Web-Only App Download Conversion Card in Settle Tab -->
+        <div class="card web-download-card" id="webSettleDownloadCard" style="display:none;">
+          <div class="wdc-top">
+            <div class="wdc-icon" aria-hidden="true">夾</div>
+            <div class="wdc-info">
+              <div class="wdc-title">📱 下載「夾錢」iPhone 原生 App</div>
+              <div class="wdc-desc" id="wdcSettleDesc">下次旅行／飯局自己 1 秒開房！免掃碼即開、離線永久保存歷史帳單、一鍵出 2x 高清長圖。</div>
+            </div>
+          </div>
+          <a class="btn-wdc-cta" id="btnSettleDownloadApp" href="https://chan1507-stack.github.io/gaapcin-support/" target="_blank" rel="noopener">📲 前往 App Store 免費下載</a>
+        </div>
+
+        <!-- Archive Trip CTA -->
+        <div class="card archive-card">
+          <div class="archive-info">
+            <strong>📦 夾完錢、找晒數？</strong>
+            <p>封存今次行程／飯局到「歷史紀錄」，清爽開始下一次活動。</p>
+          </div>
+          <button type="button" class="btn-outline-primary" id="btnArchiveTrip">封存今次活動並開新局</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: HISTORY -->
+      <section class="tab-panel" id="tab-history">
+        <div class="history-top-bar">
+          <div>
+            <h2 class="history-title">🗂 歷史旅行／飯局</h2>
+            <p class="history-sub">100% 離線本機儲存，免註冊免登入</p>
+          </div>
+          <span class="quota-pill" id="historyQuotaBadge">免費 0/3</span>
+        </div>
+
+        <div id="historyList"></div>
+      </section>
+
+      <!-- TAB 4: SETTINGS -->
+      <section class="tab-panel" id="tab-settings">
+        <!-- Web-Only App Download Card in Settings -->
+        <div class="card web-download-card" id="webSettingsDownloadCard" style="display:none;">
+          <div class="wdc-top">
+            <div class="wdc-icon" aria-hidden="true">夾</div>
+            <div class="wdc-info">
+              <div class="wdc-title">📱 正在使用網頁協作版</div>
+              <div class="wdc-desc" id="wdcSettingsDesc">下載免費 iOS 原生 App：免登入離線永久記帳、隨時開啟新行程、支援一鍵出高清收據長圖。</div>
+            </div>
+          </div>
+          <a class="btn-wdc-cta" id="btnSettingsDownloadApp" href="https://chan1507-stack.github.io/gaapcin-support/" target="_blank" rel="noopener">📲 前往 App Store 免費下載</a>
+        </div>
+
+        <!-- Current Trip Settings -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">🧳 當前活動設定</h2>
+              <p class="card-desc">隨時改活動名、飯局／旅行標籤或主結算幣種</p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inputTripTitle">活動名稱</label>
+            <input type="text" id="inputTripTitle" class="text-input" placeholder="例如：周五打邊爐、東京 5 日遊">
+          </div>
+
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label">活動類型</label>
+              <div class="seg-control" id="segTripType">
+                <button type="button" class="seg-btn active" data-val="dinner">🍽 飯局</button>
+                <button type="button" class="seg-btn" data-val="travel">✈️ 旅行</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="selectBaseCurrency">主結算幣種</label>
+              <select id="selectBaseCurrency" class="select-input"></select>
+            </div>
+          </div>
+
+          <button type="button" class="btn-secondary btn-full" id="btnSettingsManageMembers">👥 管理成員與常用朋友</button>
+        </div>
+
+        <!-- Live Collaborative Room Card -->
+        <div class="card collab-settings-card" id="settingsCollabCard">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">🔗 多人即時協作房間（QR Code）</h2>
+              <p class="card-desc" id="settingsCollabDesc">免登入開一個 30 日雲端房，朋友掃 QR Code 或喺 Safari/Chrome 打開連結即可一齊加加減減</p>
+            </div>
+            <span class="collab-status-pill" id="settingsCollabBadge">單機模式</span>
+          </div>
+          <button type="button" class="btn-primary btn-full" id="btnSettingsOpenCollab">🔗 開啟 / 加入多人協作房間</button>
+        </div>
+
+        <!-- FX Rates Card -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">💱 旅行多幣種匯率表</h2>
+              <p class="card-desc">1 單位外幣 ＝ 幾多 <strong id="fxBaseLabel">HKD</strong>（有網自動同步，離線照常可用）</p>
+            </div>
+            <button type="button" class="mini-ghost-btn" id="btnResetRates">重設</button>
+          </div>
+          <div class="fx-sync-bar">
+            <span class="fx-sync-status" id="fxSyncStatus">⏳ 準備同步線上匯率…</span>
+            <button type="button" class="btn-fx-sync" id="btnSyncRates">🔄 更新最新匯率</button>
+          </div>
+          <div class="fx-grid" id="fxRatesGrid"></div>
+        </div>
+
+        <!-- Pro Upgrade Card (StoreKit 2 Non-Consumable) -->
+        <div class="card pro-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">👑 夾錢 Pro 專業版</h2>
+              <p class="card-desc">一次買斷・免月費・支援同 Apple ID 跨機回復</p>
+            </div>
+            <span class="pro-badge" id="proStatusBadge">一次買斷</span>
+          </div>
+          <ul class="pro-feature-list">
+            <li>✓ 無限儲存旅行／飯局歷史紀錄（免費版上限 3 個）</li>
+            <li>✓ 匯出高清結算長圖「無浮水印」簡約模式</li>
+            <li>✓ 完整 JSON 備份還原，換機唔怕走數</li>
+            <li>✓ 所有基本分帳、加一、多幣種、最少轉帳永久免費</li>
+          </ul>
+          <div id="proBuyControls">
+            <button type="button" class="btn-pro-buy" id="btnSettingsUnlockPro">👑 一次買斷解鎖 Pro（HK$28）</button>
+            <button type="button" class="btn-restore-link" id="btnSettingsRestorePro">回復購買（Restore Purchases）</button>
+          </div>
+          <div class="pro-unlocked-box" id="proUnlockedBox" style="display:none;">
+            🎉 已永久解鎖「夾錢 Pro 專業版」！感謝你支持獨立香港開發者。
+          </div>
+        </div>
+
+        <!-- Tip Jar Card (StoreKit 2 Consumable) -->
+        <div class="card tip-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">☕ 請作者飲杯咖啡</h2>
+              <p class="card-desc">完全無廣告、免登入、唔追蹤個人私隱</p>
+            </div>
+            <span class="tip-badge" id="tipBadge">無廣告</span>
+          </div>
+          <p class="tip-copy">如果「夾錢」幫你同朋友慳返唔少計數時間，歡迎請作者飲杯咖啡鼓勵下！</p>
+          <button type="button" class="btn-tip" id="btnTipCoffee">☕ 請作者飲杯咖啡（HK$18）</button>
+          <div class="tip-thanks" id="tipThanksMsg" style="display:none;"></div>
+        </div>
+
+        <!-- Data Backup & Demo -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="card-title">💾 資料管理與示範</h2>
+              <p class="card-desc">所有資料只保存喺你部電話本機，零伺服器上傳</p>
+            </div>
+          </div>
+          <div class="data-btn-grid">
+            <button type="button" class="btn-secondary" id="btnExportJson">⬇️ 匯出備份 JSON</button>
+            <button type="button" class="btn-secondary" id="btnImportJson">⬆️ 匯入還原 JSON</button>
+          </div>
+          <input type="file" id="inputImportJson" accept=".json,application/json" style="display:none;">
+          <button type="button" class="btn-outline-muted btn-full" id="btnLoadDemoTrip" style="margin-top:8px;">✈️ 載入示範活動（東京 4 人多幣種範例）</button>
+          <div class="app-version-foot">夾錢 · AA分帳 v1.0.0 · 100% 離線運作</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="主要導覽">
+      <button type="button" class="nav-item active" data-tab="expenses">
+        <span class="nav-icon">🧾</span>
+        <span class="nav-label">記帳</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="settle">
+        <span class="nav-icon">💸</span>
+        <span class="nav-label">結算</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="history">
+        <span class="nav-icon">🗂</span>
+        <span class="nav-label">歷史</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- SHEET 1: ADD / EDIT EXPENSE -->
+  <div class="sheet-backdrop" id="sheetExpense" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title" id="expSheetTitle">＋ 記一筆消費</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetExpense" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <!-- Category Chips -->
+        <div class="field-group">
+          <label class="field-label">類別</label>
+          <div class="cat-chips" id="expCatChips"></div>
+        </div>
+
+        <!-- Title -->
+        <div class="field-group">
+          <label class="field-label" for="inputExpTitle">項目名稱（可留空自動填類別）</label>
+          <input type="text" id="inputExpTitle" class="text-input" placeholder="例如：一蘭拉麵、的士、超市零食">
+        </div>
+
+        <!-- Amount + Currency -->
+        <div class="field-group">
+          <label class="field-label" for="inputExpAmount">金額（未計服務費前）</label>
+          <div class="amount-currency-row">
+            <select id="selectExpCurrency" class="select-input currency-select"></select>
+            <input type="number" id="inputExpAmount" class="text-input amount-input tabular" inputmode="decimal" step="any" min="0" placeholder="0.00">
+          </div>
+          <div class="fx-live-row" id="expFxLiveRow" style="display:none;">
+            <span id="expFxLiveText" class="tabular"></span>
+            <button type="button" class="link-mini-btn" id="btnToggleCustomFx">改匯率</button>
+          </div>
+          <div class="custom-fx-box" id="expCustomFxBox" style="display:none;">
+            <label class="field-label" for="inputExpCustomRate">呢筆專用匯率（1 <span id="customFxCode">JPY</span> ＝ 幾多 <span id="customFxBase">HKD</span>）</label>
+            <input type="number" id="inputExpCustomRate" class="text-input tabular" inputmode="decimal" step="any" min="0">
+          </div>
+        </div>
+
+        <!-- Service Charge / Tax -->
+        <div class="field-group">
+          <div class="field-label-row">
+            <label class="field-label">服務費 / 稅項（加一）</label>
+            <span class="field-hint tabular" id="expTotalWithTaxHint"></span>
+          </div>
+          <div class="tax-chips" id="expTaxChips">
+            <button type="button" class="pill-chip active" data-tax="0">無 0%</button>
+            <button type="button" class="pill-chip" data-tax="10">+10% 加一</button>
+            <button type="button" class="pill-chip" data-tax="8">+8%</button>
+            <button type="button" class="pill-chip" data-tax="15">+15%</button>
+            <button type="button" class="pill-chip" data-tax="custom">自訂 %</button>
+          </div>
+          <div id="expCustomTaxWrap" style="display:none;margin-top:8px;">
+            <input type="number" id="inputExpCustomTax" class="text-input tabular" inputmode="decimal" step="any" min="0" max="100" placeholder="輸入百分比，例如 5 或 12.5">
+          </div>
+        </div>
+
+        <!-- Payer -->
+        <div class="field-group">
+          <label class="field-label">邊個先墊支？（付款人）</label>
+          <div class="member-pick-chips" id="expPayerChips"></div>
+        </div>
+
+        <!-- Split Mode -->
+        <div class="field-group">
+          <label class="field-label">分攤方式</label>
+          <div class="seg-control" id="segSplitMode">
+            <button type="button" class="seg-btn active" data-val="equal">均分</button>
+            <button type="button" class="seg-btn" data-val="shares">按份數</button>
+            <button type="button" class="seg-btn" data-val="exact">自訂金額</button>
+            <button type="button" class="seg-btn" data-val="percent">百分比</button>
+          </div>
+        </div>
+
+        <!-- Split Details Container -->
+        <div class="split-detail-box" id="expSplitDetail"></div>
+
+        <!-- Live Calculated Breakdown -->
+        <div class="split-preview-box" id="expSplitPreview"></div>
+      </div>
+      <div class="sheet-footer">
+        <button type="button" class="btn-danger-outline" id="btnDeleteExpInSheet" style="display:none;">刪除</button>
+        <button type="button" class="btn-primary btn-full" id="btnSaveExpense">✓ 儲存呢筆消費</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 2: MANAGE MEMBERS -->
+  <div class="sheet-backdrop" id="sheetMembers" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">👥 管理活動成員</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetMembers" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p class="sheet-intro">隨時改名或加入新朋友，已記消費會自動同步更新名稱。</p>
+        <div class="add-member-row">
+          <input type="text" id="inputNewMemberName" class="text-input" placeholder="輸入朋友名，例如：阿明、Chloe">
+          <button type="button" class="btn-primary" id="btnAddMember">＋ 加入</button>
+        </div>
+
+        <div id="savedFriendsWrap" style="display:none;margin-bottom:14px;">
+          <div class="field-label">⭐ 常用朋友（一撳加入）</div>
+          <div class="saved-friends-chips" id="savedFriendsChips"></div>
+        </div>
+
+        <div class="field-label">目前成員（至少 2 人）</div>
+        <div id="membersEditList"></div>
+      </div>
+      <div class="sheet-footer">
+        <button type="button" class="btn-primary btn-full" data-close-sheet="sheetMembers">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 3: NEW TRIP / DINNER -->
+  <div class="sheet-backdrop" id="sheetNewTrip" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">✨ 開新旅行／飯局</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetNewTrip" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field-group">
+          <label class="field-label">快速範本（一撳套用幣種）</label>
+          <div class="preset-grid" id="newTripPresets">
+            <button type="button" class="preset-pill active" data-preset="hk_dinner">🍽 香港飯局 (HKD)</button>
+            <button type="button" class="preset-pill" data-preset="jp_trip">🇯🇵 日本旅行 (JPY/HKD)</button>
+            <button type="button" class="preset-pill" data-preset="tw_trip">🇹🇼 台灣旅行 (TWD/HKD)</button>
+            <button type="button" class="preset-pill" data-preset="th_trip">🇹🇭 泰國旅行 (THB/HKD)</button>
+            <button type="button" class="preset-pill" data-preset="kr_trip">🇰🇷 韓國旅行 (KRW/HKD)</button>
+            <button type="button" class="preset-pill" data-preset="eu_trip">🇪🇺 歐美長途 (EUR/USD)</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="inputNewTripTitle">活動名稱</label>
+          <input type="text" id="inputNewTripTitle" class="text-input" placeholder="例如：周五打邊爐、大阪自由行">
+        </div>
+
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label">類型</label>
+            <div class="seg-control" id="segNewTripType">
+              <button type="button" class="seg-btn active" data-val="dinner">🍽 飯局</button>
+              <button type="button" class="seg-btn" data-val="travel">✈️ 旅行</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="selectNewTripBase">主結算幣種</label>
+            <select id="selectNewTripBase" class="select-input"></select>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label class="field-label">參與成員（逗號分隔或點常用朋友）</label>
+            <button type="button" class="link-mini-btn" id="btnReuseCurrentMembers">沿用現有成員</button>
+          </div>
+          <input type="text" id="inputNewTripMembers" class="text-input" placeholder="例：我, 阿明, 阿欣, Kevin">
+          <div class="saved-friends-chips" id="newTripSavedFriends" style="margin-top:8px;"></div>
+        </div>
+
+        <label class="checkbox-row" id="newTripArchiveCheckWrap">
+          <input type="checkbox" id="chkArchiveBeforeNew" checked>
+          <span>先將目前活動封存至「歷史紀錄」（如有消費明細）</span>
+        </label>
+      </div>
+      <div class="sheet-footer">
+        <button type="button" class="btn-primary btn-full" id="btnConfirmNewTrip">🚀 立即開始記帳</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 4: HD SHARE CARD PREVIEW -->
+  <div class="sheet-backdrop" id="sheetShareCard" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">🖼 高清結算長圖卡片</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetShareCard" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p class="sheet-intro">高清 2x 視網膜畫質，直接發去 WhatsApp / Signal 群組一睇就明！</p>
+        <div class="card-preview-frame">
+          <img id="shareCardImg" alt="高清結算長圖預覽">
+        </div>
+        <canvas id="shareCardCanvas" style="display:none;"></canvas>
+      </div>
+      <div class="sheet-footer share-card-footer">
+        <button type="button" class="btn-secondary" id="btnDownloadCardImg">⬇️ 儲存圖片</button>
+        <button type="button" class="btn-primary" id="btnNativeShareCardImg">📤 分享圖片</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 5: HISTORY DETAIL -->
+  <div class="sheet-backdrop" id="sheetHistoryDetail" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title" id="histDetailTitle">歷史活動詳情</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetHistoryDetail" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body" id="histDetailBody"></div>
+      <div class="sheet-footer">
+        <button type="button" class="btn-secondary" id="btnHistCopyText">📋 複製結算文字</button>
+        <button type="button" class="btn-primary" id="btnHistExportImg">🖼 匯出長圖</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 6: PRO UPGRADE -->
+  <div class="sheet-backdrop" id="sheetProUpgrade" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">👑 升級「夾錢 Pro」</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetProUpgrade" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="pro-sheet-hero">
+          <div class="pro-sheet-icon">👑</div>
+          <h4 id="proSheetHeadline">無限儲存旅行及飯局歷史紀錄</h4>
+          <p id="proSheetReason">免費版可儲存 3 個歷史活動紀錄，一次買斷解鎖 Pro 即可永久無限儲存。</p>
+        </div>
+        <ul class="pro-feature-list">
+          <li>✓ 無限儲存過往旅行及飯局帳單</li>
+          <li>✓ 高清結算長圖卡片無浮水印</li>
+          <li>✓ 一次買斷・無月費・跨機 Apple ID 回復</li>
+        </ul>
+      </div>
+      <div class="sheet-footer pro-sheet-footer">
+        <button type="button" class="btn-pro-buy" id="btnSheetUnlockPro">👑 一次買斷解鎖 Pro（HK$28）</button>
+        <button type="button" class="btn-restore-link" id="btnSheetRestorePro">回復購買（Restore Purchases）</button>
+        <button type="button" class="btn-danger-text" id="btnSheetDiscardNoSave" style="display:none;">唔儲存直接開新活動</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 7: LIVE COLLABORATIVE ROOM (QR CODE & 30-DAY FIRESTORE SYNC) -->
+  <div class="sheet-backdrop" id="sheetCollabRoom" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">🔗 多人即時協作房間</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetCollabRoom" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <!-- State A: Solo Mode (Create or Join) -->
+        <div id="collabInactiveView">
+          <div class="collab-intro-box">
+            <div class="collab-intro-title">免登入・掃 QR Code 一齊加加減減</div>
+            <p class="collab-intro-desc">開啟後會建立免費 30 日雲端房間，朋友掃 QR Code 或打開連結（免裝 App 喺 Safari / Chrome 都直接改到數），所有人畫面即時同步更新！</p>
+            <div class="collab-demo-note" id="collabDemoHintInactive" style="display:none;">🧪 目前未填入 Firebase Config，開啟後會以本機分頁示範模式體驗 QR 與即時同步。</div>
+          </div>
+
+          <button type="button" class="btn-primary btn-full" id="btnCreateCollabRoom" style="margin-bottom:16px;">🚀 開啟多人協作房間（產生 QR Code）</button>
+
+          <div class="collab-divider"><span>或加入朋友開好嘅房間</span></div>
+
+          <div class="field-group" style="margin-top:12px;">
+            <label class="field-label" for="inputJoinRoomCode">輸入 8 位房號或貼上邀請連結</label>
+            <div class="add-member-row" style="margin-bottom:0;">
+              <input type="text" id="inputJoinRoomCode" class="text-input tabular" placeholder="例：K7P9-M2X4 或貼上連結" autocomplete="off">
+              <button type="button" class="btn-secondary" id="btnJoinCollabRoom" style="white-space:nowrap;">加入</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- State B: Active Live Room -->
+        <div id="collabActiveView" style="display:none;">
+          <div class="collab-status-row">
+            <span class="collab-live-pill" id="collabRoomLivePill">🟢 雲端即時同步中</span>
+            <span class="collab-ttl-pill tabular" id="collabRoomTtlPill">剩餘 30 日</span>
+          </div>
+
+          <div class="collab-demo-note" id="collabDemoHintActive" style="display:none;margin-bottom:10px;">🧪 本機體驗房：於 `collab.js` 填入免費 Firebase Config 後即可跨手機即時雲端同步。</div>
+
+          <div class="qr-card-box">
+            <canvas id="collabQrCanvas" class="qr-canvas" aria-label="活動邀請 QR Code"></canvas>
+            <div class="qr-code-text-row">
+              <span class="qr-code-label">房號</span>
+              <strong class="qr-code-val tabular" id="collabRoomCodeVal">----</strong>
+            </div>
+            <div class="qr-url-hint" id="collabRoomUrlText"></div>
+            <div class="qr-btn-grid">
+              <button type="button" class="btn-secondary" id="btnCopyRoomLink">📋 複製連結</button>
+              <button type="button" class="btn-primary" id="btnShareRoomLink">📤 傳去群組</button>
+            </div>
+            <button type="button" class="btn-outline-muted btn-full" id="btnDownloadRoomQr" style="margin-top:8px;">⬇️ 儲存 QR Code 圖片</button>
+          </div>
+
+          <div class="collab-activity-line" id="collabLastActivity">尚無最新協作動態</div>
+
+          <div class="field-group" style="margin-top:12px;">
+            <label class="field-label">👤 我係邊位成員？（你加嘅單會標記你個名）</label>
+            <div class="member-pick-chips" id="collabIdentityChips"></div>
+          </div>
+
+          <!-- Host Controls -->
+          <div class="collab-manage-box" id="collabHostControls" style="display:none;">
+            <div class="field-label">🔑 房主管理</div>
+            <button type="button" class="btn-secondary btn-full" id="btnToggleRoomLock" style="margin-bottom:8px;">🔒 鎖定房間（結完數變唯讀）</button>
+            <button type="button" class="btn-danger-outline btn-full" id="btnCloseCollabRoom">🛑 關閉並刪除雲端房間（保留本機帳單）</button>
+          </div>
+
+          <!-- Guest Controls -->
+          <div class="collab-manage-box" id="collabGuestControls" style="display:none;">
+            <button type="button" class="btn-outline-muted btn-full" id="btnLeaveCollabRoom">🚪 離開多人房間（保留本機副本）</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 8: QUICK IDENTITY PICKER FOR ROOM PARTICIPANTS -->
+  <div class="sheet-backdrop" id="sheetPickIdentity" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">👋 歡迎加入多人夾錢</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetPickIdentity" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <p class="sheet-intro" id="pickIdentityIntro">揀選你嘅名字，之後加消費會自動幫你填好付款人並標記紀錄：</p>
+        <div class="member-pick-chips" id="pickIdentityChips" style="margin-bottom:14px;"></div>
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="inputPickNewIdentity">名單冇你個名？直接加自己入去：</label>
+          <div class="add-member-row" style="margin-bottom:0;">
+            <input type="text" id="inputPickNewIdentity" class="text-input" placeholder="輸入你嘅名字（例：阿傑）" maxlength="16">
+            <button type="button" class="btn-primary" id="btnAddAndPickIdentity">加入並選擇</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 9: WEB-ONLY POST-EXPENSE APP DOWNLOAD NUDGE -->
+  <div class="sheet-backdrop" id="sheetWebDownloadNudge" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">✅ 已即時同步到所有朋友手機！</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetWebDownloadNudge" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="web-nudge-hero">
+          <div class="web-nudge-badge">夾</div>
+          <h4>想下次去旅行／食飯 1 秒自己開房？</h4>
+          <p id="webNudgeCopy">下載免費「夾錢 · AA分帳」iOS 原生 App：免登入、100% 離線儲存過往行程、一鍵出高清 2x 結算收據長圖，仲隨時開 30 日多人房！</p>
+        </div>
+      </div>
+      <div class="sheet-footer web-nudge-footer">
+        <a class="btn-wdc-cta" id="btnNudgeDownloadApp" href="https://chan1507-stack.github.io/gaapcin-support/" target="_blank" rel="noopener">📲 前往 App Store 免費下載</a>
+        <button type="button" class="btn-restore-link" data-close-sheet="sheetWebDownloadNudge">先繼續用網頁版夾錢</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NATIVE-STYLE iOS CONFIRM DIALOG (never use window.alert/confirm/prompt) -->
+  <div class="ios-dialog-backdrop" id="confirmDialog" aria-hidden="true">
+    <div class="ios-dialog" role="alertdialog" aria-modal="true">
+      <div class="ios-dialog-body">
+        <div class="ios-dialog-title" id="confirmTitle">確認操作</div>
+        <div class="ios-dialog-msg" id="confirmMsg"></div>
+      </div>
+      <div class="ios-dialog-actions">
+        <button type="button" class="ios-dialog-btn cancel" id="btnDialogCancel">取消</button>
+        <button type="button" class="ios-dialog-btn confirm" id="btnDialogOk">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./collab.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
