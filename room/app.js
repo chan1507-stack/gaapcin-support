@@ -3036,21 +3036,15 @@
     });
   }
 
-  async function joinCollabRoomByCode(rawInput, { autoFromUrl = false } = {}) {
+  async function performJoinCollabRoom(code, { autoFromUrl = false, archiveCurrent = false } = {}) {
     const api = getCollabApi();
     if (!api || collabBusy) return;
-    const code = api.normalizeRoomCode(rawInput);
-    if (!code) {
-      if (!autoFromUrl) showToast('請輸入正確的 8 位房號或邀請連結');
-      return;
-    }
     collabBusy = true;
     const btn = $('btnJoinCollabRoom');
     if (btn) { btn.disabled = true; btn.textContent = '加入中…'; }
     try {
       const res = await api.joinRoom(code, makeCollabCallbacks());
-      // Archive current solo trip quietly if it has unsaved expenses and is a different trip
-      if (state.currentTrip.expenses.length > 0 && state.currentTrip.collabRoomCode !== code) {
+      if (archiveCurrent && state.currentTrip.expenses.length > 0 && state.currentTrip.collabRoomCode !== code) {
         const snap = JSON.parse(JSON.stringify(state.currentTrip));
         snap.archivedAt = Date.now();
         snap.collabRoomCode = '';
@@ -3060,6 +3054,7 @@
       if ($('inputJoinRoomCode')) $('inputJoinRoomCode').value = '';
       closeSheet('sheetCollabRoom');
       switchTab('expenses');
+      updateWebOpenInAppButton();
       showToast(`已加入「${state.currentTrip.title}」即時協作房間 🎉`);
       if (!getMyCollabMemberId()) {
         setTimeout(openIdentityPickerSheet, 320);
@@ -3070,6 +3065,36 @@
       collabBusy = false;
       if (btn) { btn.disabled = false; btn.textContent = '加入'; }
     }
+  }
+
+  function joinCollabRoomByCode(rawInput, { autoFromUrl = false } = {}) {
+    const api = getCollabApi();
+    if (!api || collabBusy) return;
+    const code = api.normalizeRoomCode(rawInput);
+    if (!code) {
+      if (!autoFromUrl) showToast('請輸入正確的 8 位房號或邀請連結');
+      return;
+    }
+
+    const cur = state.currentTrip;
+    const hasUnsavedDifferentTrip = cur && cur.expenses.length > 0 && cur.collabRoomCode !== code;
+    if (hasUnsavedDifferentTrip) {
+      const fmtCode = api.formatRoomCode(code);
+      closeSheet('sheetCollabRoom');
+      showConfirm({
+        title: `儲存現有活動並加入房間？`,
+        message: `你目前有進行中嘅「${cur.title}」（共 ${cur.expenses.length} 筆消費）。\n\n加入房間 ${fmtCode} 前，會先幫你儲存原本活動到「歷史紀錄」（唔會遺失任何資料），確定切換？`,
+        confirmText: '儲存並加入房間',
+        cancelText: '留喺原活動',
+        danger: false,
+        onConfirm: () => {
+          performJoinCollabRoom(code, { autoFromUrl, archiveCurrent: true });
+        }
+      });
+      return;
+    }
+
+    performJoinCollabRoom(code, { autoFromUrl, archiveCurrent: false });
   }
 
   if ($('btnJoinCollabRoom')) {
@@ -3265,6 +3290,56 @@
     }
     if ($('webSettleDownloadCard')) $('webSettleDownloadCard').style.display = 'block';
     if ($('webSettingsDownloadCard')) $('webSettingsDownloadCard').style.display = 'block';
+    updateWebOpenInAppButton();
+  }
+
+  function isIosBrowser() {
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function updateWebOpenInAppButton() {
+    const btn = $('btnBannerOpenInApp');
+    if (!btn) return;
+    if (!isWebLinkVersion() || !isIosBrowser()) {
+      btn.style.display = 'none';
+      return;
+    }
+    const api = getCollabApi();
+    const code = (api && api.getRoomCodeFromCurrentUrl()) || (state.currentTrip && state.currentTrip.collabRoomCode) || '';
+    if (code) {
+      btn.href = `gaapcin://room?r=${encodeURIComponent(code)}`;
+      btn.style.display = 'inline-flex';
+    } else {
+      btn.style.display = 'none';
+    }
+  }
+
+  function handleIncomingDeepLinkUrl(url) {
+    const api = getCollabApi();
+    if (!api || !url) return;
+    const code = api.normalizeRoomCode(url);
+    if (code) {
+      joinCollabRoomByCode(code, { autoFromUrl: true });
+    }
+  }
+
+  function initNativeDeepLinkListener() {
+    if (!isNativeCapacitor()) return;
+    const plugin = getTipPlugin();
+    if (!plugin) return;
+    if (typeof plugin.addListener === 'function') {
+      try {
+        plugin.addListener('deepLink', (ev) => {
+          if (ev && ev.url) handleIncomingDeepLinkUrl(ev.url);
+        });
+      } catch (e) {}
+    }
+    if (typeof plugin.getPendingDeepLink === 'function') {
+      plugin.getPendingDeepLink().then((res) => {
+        if (res && res.url) handleIncomingDeepLinkUrl(res.url);
+      }).catch(() => {});
+    }
   }
 
   if ($('btnCloseWebBanner')) {
@@ -3309,6 +3384,7 @@
     renderProUi();
     renderTipJar();
     renderCollabUi();
+    updateWebOpenInAppButton();
   }
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || (location.protocol === 'http:' && location.hostname === 'localhost'))) {
@@ -3320,6 +3396,7 @@
   renderAll();
   initWebAppDownloadUi();
   initCollabOnStartup();
+  initNativeDeepLinkListener();
   autoSyncRatesIfStale();
   loadNativeProProductAndEntitlements();
   loadNativeTipProduct();
