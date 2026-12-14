@@ -477,17 +477,18 @@
   // ------------------------------------------------------------------
   function tripToRoomDoc(trip, hostUid, actorName, actionText, existingMeta = {}) {
     const now = Date.now();
+    const safeActor = String(actorName || '房主').slice(0, 30);
     const membersMap = {};
-    (trip.members || []).forEach((m, idx) => {
-      membersMap[m.id] = { id: m.id, name: m.name, order: idx };
+    (trip.members || []).slice(0, 24).forEach((m, idx) => {
+      membersMap[m.id] = { id: m.id, name: String(m.name || '成員').slice(0, 24), order: idx };
     });
 
     const expensesMap = {};
-    (trip.expenses || []).forEach((exp) => {
+    (trip.expenses || []).slice(0, 300).forEach((exp) => {
       expensesMap[exp.id] = {
         ...exp,
         updatedAt: exp.updatedAt || exp.createdAt || now,
-        updatedBy: exp.updatedBy || actorName || '',
+        updatedBy: String(exp.updatedBy || safeActor).slice(0, 30),
         deleted: false
       };
     });
@@ -495,14 +496,14 @@
     return {
       roomCode: existingMeta.roomCode || '',
       schemaVersion: 1,
-      title: trip.title || '多人協作活動',
+      title: String(trip.title || '多人協作活動').slice(0, 80),
       type: trip.type === 'travel' ? 'travel' : 'dinner',
-      baseCurrency: trip.baseCurrency || 'HKD',
-      defaultExpenseCurrency: trip.defaultExpenseCurrency || trip.baseCurrency || 'HKD',
+      baseCurrency: String(trip.baseCurrency || 'HKD').slice(0, 3),
+      defaultExpenseCurrency: String(trip.defaultExpenseCurrency || trip.baseCurrency || 'HKD').slice(0, 3),
       rates: { ...(trip.rates || {}) },
       customRateCodes: { ...(trip.customRateCodes || {}) },
       fxUpdatedAt: trip.fxUpdatedAt || null,
-      fxSource: trip.fxSource || 'offline',
+      fxSource: String(trip.fxSource || 'offline').slice(0, 40),
       membersMap,
       expensesMap,
       paidTransferKeys: { ...(trip.paidTransferKeys || {}) },
@@ -510,8 +511,8 @@
       hostUid: existingMeta.hostUid || hostUid || 'local_host',
       createdAt: existingMeta.createdAt || now,
       updatedAt: now,
-      lastActor: actorName || '房主',
-      lastAction: actionText || '開啟了多人即時協作房間',
+      lastActor: safeActor,
+      lastAction: String(actionText || '開啟了多人即時協作房間').slice(0, 115),
       expireAtMs: now + ROOM_TTL_MS
     };
   }
@@ -841,7 +842,8 @@
       updatedBy: actorName || '成員',
       deleted: false
     };
-    const actionText = `${isEdit ? '修改了' : '新增了'}「${expense.title}」`;
+    const actionText = `${isEdit ? '修改了' : '新增了'}「${String(expense.title || '消費').slice(0, 80)}」`.slice(0, 115);
+    const safeActor = String(actorName || '成員').slice(0, 30);
 
     if (ctx.mode === 'demo') {
       const doc = readDemoRoom(code);
@@ -850,7 +852,7 @@
       doc.expensesMap[record.id] = record;
       doc.paidTransferKeys = {};
       doc.updatedAt = now;
-      doc.lastActor = actorName || '成員';
+      doc.lastActor = safeActor;
       doc.lastAction = actionText;
       doc.expireAtMs = now + ROOM_TTL_MS;
       writeDemoRoom(code, doc);
@@ -861,7 +863,7 @@
       [`expensesMap.${record.id}`]: record,
       paidTransferKeys: {},
       updatedAt: now,
-      lastActor: actorName || '成員',
+      lastActor: safeActor,
       lastAction: actionText,
       expireAtMs: now + ROOM_TTL_MS,
       expireAt: makeExpireTimestamp()
@@ -874,16 +876,17 @@
     if (!code || !expId) return;
     const ctx = await ensureFirebaseReady();
     const now = Date.now();
-    const actionText = `刪除了「${title || '消費'}」`;
+    const safeActor = String(actorName || '成員').slice(0, 30);
+    const actionText = `刪除了「${String(title || '消費').slice(0, 80)}」`.slice(0, 115);
 
     if (ctx.mode === 'demo') {
       const doc = readDemoRoom(code);
       if (!doc) return;
       doc.expensesMap = doc.expensesMap || {};
-      doc.expensesMap[expId] = { ...(doc.expensesMap[expId] || { id: expId }), deleted: true, updatedAt: now, updatedBy: actorName || '成員' };
+      doc.expensesMap[expId] = { ...(doc.expensesMap[expId] || { id: expId }), deleted: true, updatedAt: now, updatedBy: safeActor };
       doc.paidTransferKeys = {};
       doc.updatedAt = now;
-      doc.lastActor = actorName || '成員';
+      doc.lastActor = safeActor;
       doc.lastAction = actionText;
       doc.expireAtMs = now + ROOM_TTL_MS;
       writeDemoRoom(code, doc);
@@ -893,10 +896,10 @@
     const patch = {
       [`expensesMap.${expId}.deleted`]: true,
       [`expensesMap.${expId}.updatedAt`]: now,
-      [`expensesMap.${expId}.updatedBy`]: actorName || '成員',
+      [`expensesMap.${expId}.updatedBy`]: safeActor,
       paidTransferKeys: {},
       updatedAt: now,
-      lastActor: actorName || '成員',
+      lastActor: safeActor,
       lastAction: actionText,
       expireAtMs: now + ROOM_TTL_MS,
       expireAt: makeExpireTimestamp()
@@ -910,24 +913,24 @@
     const ctx = await ensureFirebaseReady();
     const now = Date.now();
     const membersMap = {};
-    (trip.members || []).forEach((m, idx) => {
-      membersMap[m.id] = { id: m.id, name: m.name, order: idx };
+    (trip.members || []).slice(0, 24).forEach((m, idx) => {
+      membersMap[m.id] = { id: m.id, name: String(m.name || '成員').slice(0, 24), order: idx };
     });
 
     const patch = {
-      title: trip.title || '多人協作活動',
+      title: String(trip.title || '多人協作活動').slice(0, 80),
       type: trip.type === 'travel' ? 'travel' : 'dinner',
-      baseCurrency: trip.baseCurrency || 'HKD',
-      defaultExpenseCurrency: trip.defaultExpenseCurrency || trip.baseCurrency || 'HKD',
+      baseCurrency: String(trip.baseCurrency || 'HKD').slice(0, 3),
+      defaultExpenseCurrency: String(trip.defaultExpenseCurrency || trip.baseCurrency || 'HKD').slice(0, 3),
       rates: { ...(trip.rates || {}) },
       customRateCodes: { ...(trip.customRateCodes || {}) },
       fxUpdatedAt: trip.fxUpdatedAt || null,
-      fxSource: trip.fxSource || 'offline',
+      fxSource: String(trip.fxSource || 'offline').slice(0, 40),
       membersMap,
       paidTransferKeys: { ...(trip.paidTransferKeys || {}) },
       updatedAt: now,
-      lastActor: actorName || '成員',
-      lastAction: actionText,
+      lastActor: String(actorName || '成員').slice(0, 30),
+      lastAction: String(actionText || '更新了活動設定').slice(0, 115),
       expireAtMs: now + ROOM_TTL_MS
     };
 
@@ -948,6 +951,7 @@
     if (!code) return;
     const ctx = await ensureFirebaseReady();
     const now = Date.now();
+    const safeActor = String(actorName || '房主').slice(0, 30);
     const actionText = locked ? '鎖定了房間（唯讀）' : '解鎖了房間（開放編輯）';
 
     if (ctx.mode === 'demo') {
@@ -955,7 +959,7 @@
       if (!doc) return;
       doc.locked = !!locked;
       doc.updatedAt = now;
-      doc.lastActor = actorName || '房主';
+      doc.lastActor = safeActor;
       doc.lastAction = actionText;
       doc.expireAtMs = now + ROOM_TTL_MS;
       writeDemoRoom(code, doc);
@@ -965,7 +969,7 @@
     await ctx.db.collection('rooms').doc(code).update({
       locked: !!locked,
       updatedAt: now,
-      lastActor: actorName || '房主',
+      lastActor: safeActor,
       lastAction: actionText,
       expireAtMs: now + ROOM_TTL_MS,
       expireAt: makeExpireTimestamp()

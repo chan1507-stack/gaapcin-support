@@ -211,7 +211,8 @@
     const subtotal = Math.max(0, roundMoney(Number(exp.amount) || 0));
     const taxPct = Math.max(0, Number(exp.taxPct) || 0);
     const finalOrig = roundMoney(subtotal * (1 + taxPct / 100));
-    const cur = exp.currency || trip.baseCurrency || 'HKD';
+    const rawCur = exp.currency || trip.baseCurrency || 'HKD';
+    const cur = CURRENCIES.some((c) => c.code === rawCur) ? rawCur : (trip.baseCurrency || 'HKD');
     const rate = cur === trip.baseCurrency
       ? 1
       : Math.max(0.00001, Number(exp.customRate) || Number(trip.rates[cur]) || 1);
@@ -651,7 +652,7 @@
     if (foreignEntries.length > 0) {
       fxStrip.style.display = 'flex';
       fxStrip.innerHTML = foreignEntries.map(([code, amt]) =>
-        `<span class="fx-pill-tag tabular">${code} ${fmtMoney(amt, code)}</span>`
+        `<span class="fx-pill-tag tabular">${escHtml(code)} ${escHtml(fmtMoney(amt, code))}</span>`
       ).join('');
     } else {
       fxStrip.style.display = 'none';
@@ -717,7 +718,7 @@
       const payerName = getMemberName(t, exp.payerId);
       const isFx = calc.currency !== base;
       const origHtml = isFx
-        ? `<div class="exp-orig-amt tabular">${calc.currency} ${fmtMoney(calc.finalOrig, calc.currency)}</div>`
+        ? `<div class="exp-orig-amt tabular">${escHtml(calc.currency)} ${escHtml(fmtMoney(calc.finalOrig, calc.currency))}</div>`
         : '';
       const taxPill = calc.taxPct > 0 ? `<span class="mini-pill tax">+${calc.taxPct}% 服務費</span>` : '';
       const actorTag = (t.collabRoomCode && exp.updatedBy)
