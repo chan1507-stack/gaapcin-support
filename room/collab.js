@@ -475,6 +475,17 @@
   // ------------------------------------------------------------------
   // 3. Trip <-> Firestore Document Serialization (Conflict-Free Maps)
   // ------------------------------------------------------------------
+  function clampMap(obj, maxKeys) {
+    const out = {};
+    let n = 0;
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (n >= maxKeys) break;
+      out[k] = v;
+      n++;
+    }
+    return out;
+  }
+
   function tripToRoomDoc(trip, hostUid, actorName, actionText, existingMeta = {}) {
     const now = Date.now();
     const safeActor = String(actorName || '房主').slice(0, 30);
@@ -500,13 +511,13 @@
       type: trip.type === 'travel' ? 'travel' : 'dinner',
       baseCurrency: String(trip.baseCurrency || 'HKD').slice(0, 3),
       defaultExpenseCurrency: String(trip.defaultExpenseCurrency || trip.baseCurrency || 'HKD').slice(0, 3),
-      rates: { ...(trip.rates || {}) },
-      customRateCodes: { ...(trip.customRateCodes || {}) },
+      rates: clampMap(trip.rates, 20),
+      customRateCodes: clampMap(trip.customRateCodes, 20),
       fxUpdatedAt: trip.fxUpdatedAt || null,
       fxSource: String(trip.fxSource || 'offline').slice(0, 40),
       membersMap,
       expensesMap,
-      paidTransferKeys: { ...(trip.paidTransferKeys || {}) },
+      paidTransferKeys: clampMap(trip.paidTransferKeys, 100),
       locked: !!existingMeta.locked,
       hostUid: existingMeta.hostUid || hostUid || 'local_host',
       createdAt: existingMeta.createdAt || now,
@@ -930,12 +941,12 @@
       type: trip.type === 'travel' ? 'travel' : 'dinner',
       baseCurrency: String(trip.baseCurrency || 'HKD').slice(0, 3),
       defaultExpenseCurrency: String(trip.defaultExpenseCurrency || trip.baseCurrency || 'HKD').slice(0, 3),
-      rates: { ...(trip.rates || {}) },
-      customRateCodes: { ...(trip.customRateCodes || {}) },
+      rates: clampMap(trip.rates, 20),
+      customRateCodes: clampMap(trip.customRateCodes, 20),
       fxUpdatedAt: trip.fxUpdatedAt || null,
       fxSource: String(trip.fxSource || 'offline').slice(0, 40),
       membersMap,
-      paidTransferKeys: { ...(trip.paidTransferKeys || {}) },
+      paidTransferKeys: clampMap(trip.paidTransferKeys, 100),
       updatedAt: now,
       lastActor: String(actorName || '成員').slice(0, 30),
       lastAction: String(actionText || '更新了活動設定').slice(0, 115),

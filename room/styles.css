@@ -2322,3 +2322,19 @@ html, body {
   color: var(--navy-700);
 }
 
+.fx-del-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 0 3px;
+  margin-left: 4px;
+  cursor: pointer;
+}
+
+.fx-del-btn:hover {
+  color: var(--neg);
+}
+
+

@@ -280,6 +280,7 @@
             <button type="button" class="btn-fx-sync" id="btnSyncRates">🔄 更新最新匯率</button>
           </div>
           <div class="fx-grid" id="fxRatesGrid"></div>
+          <button type="button" class="btn-secondary btn-full" id="btnOpenAddCurrency" style="margin-top:10px;">＋ 新增自訂外幣（支援全球 160+ 幣種）</button>
         </div>
 
         <!-- Pro Upgrade Card (StoreKit 2 Non-Consumable) -->
@@ -717,6 +718,42 @@
       <div class="sheet-footer web-nudge-footer">
         <a class="btn-wdc-cta" id="btnNudgeDownloadApp" href="https://chan1507-stack.github.io/gaapcin-support/" target="_blank" rel="noopener">📲 前往 App Store 免費下載</a>
         <button type="button" class="btn-restore-link" data-close-sheet="sheetWebDownloadNudge">先繼續用網頁版夾錢</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHEET 10: ADD CUSTOM TRAVEL CURRENCY -->
+  <div class="sheet-backdrop" id="sheetAddCurrency" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h3 class="sheet-title">💱 新增自訂旅行幣種</h3>
+        <button type="button" class="sheet-close-btn" data-close-sheet="sheetAddCurrency" aria-label="關閉">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field-group">
+          <label class="field-label">✈️ 熱門旅行幣種（一撳快速填入）</label>
+          <div class="saved-friends-chips" id="popularCustomCurChips"></div>
+        </div>
+
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="inputCustomCurCode">幣種代碼（3 位英文）</label>
+            <input type="text" id="inputCustomCurCode" class="text-input tabular" placeholder="例：MYR / VND / ISK" maxlength="3" style="text-transform:uppercase;">
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="inputCustomCurName">幣種名稱（選填）</label>
+            <input type="text" id="inputCustomCurName" class="text-input" placeholder="例：馬幣、越南盾" maxlength="12">
+          </div>
+        </div>
+
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label" for="inputCustomCurRate">自訂匯率：1 外幣 ＝ 幾多 <strong id="addCurBaseLabel">HKD</strong>（留空自動抓最新線上匯率）</label>
+          <input type="number" id="inputCustomCurRate" class="text-input tabular" inputmode="decimal" step="any" min="0" placeholder="留空即自動線上同步，或手動輸入唱錢價">
+        </div>
+      </div>
+      <div class="sheet-footer">
+        <button type="button" class="btn-primary btn-full" id="btnConfirmAddCurrency">✓ 加入此旅行幣種</button>
       </div>
     </div>
   </div>

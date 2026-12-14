@@ -57,8 +57,74 @@
     return Math.round((Number(n) + Number.EPSILON) * 100000) / 100000;
   }
 
+  const MAX_CUSTOM_CURRENCIES = 8;
+  const POPULAR_EXTRA_CURRENCIES = [
+    { code: 'MYR', symbol: 'RM', name: '馬來西亞令吉', toHkd: 1.78, zeroDec: false },
+    { code: 'VND', symbol: '₫', name: '越南盾', toHkd: 0.00031, zeroDec: true },
+    { code: 'IDR', symbol: 'Rp', name: '印尼盾', toHkd: 0.00049, zeroDec: true },
+    { code: 'CHF', symbol: 'CHF ', name: '瑞士法郎', toHkd: 8.95, zeroDec: false },
+    { code: 'CAD', symbol: 'CA$', name: '加拿大元', toHkd: 5.65, zeroDec: false },
+    { code: 'NZD', symbol: 'NZ$', name: '紐西蘭元', toHkd: 4.65, zeroDec: false },
+    { code: 'PHP', symbol: '₱', name: '菲律賓披索', toHkd: 0.135, zeroDec: false },
+    { code: 'TRY', symbol: '₺', name: '土耳其里拉', toHkd: 0.22, zeroDec: false },
+    { code: 'ISK', symbol: 'kr ', name: '冰島克朗', toHkd: 0.056, zeroDec: true },
+    { code: 'CZK', symbol: 'Kč ', name: '捷克克朗', toHkd: 0.34, zeroDec: false },
+    { code: 'AED', symbol: 'AED ', name: '阿聯酋迪拉姆', toHkd: 2.12, zeroDec: false },
+    { code: 'EGP', symbol: 'E£', name: '埃及鎊', toHkd: 0.16, zeroDec: false }
+  ];
+
+  function isValidCurrencyCode(code) {
+    return typeof code === 'string' && /^[A-Z]{3}$/.test(code);
+  }
+
+  function isBuiltInCurrency(code) {
+    return CURRENCIES.some((c) => c.code === code);
+  }
+
+  function getSavedCustomCurrencies() {
+    if (typeof state === 'undefined' || !state || !Array.isArray(state.customCurrencies)) return [];
+    return state.customCurrencies;
+  }
+
   function getCurrencyMeta(code) {
-    return CURRENCIES.find((c) => c.code === code) || CURRENCIES[0];
+    const clean = String(code || '').toUpperCase().trim();
+    const builtIn = CURRENCIES.find((c) => c.code === clean);
+    if (builtIn) return builtIn;
+    const saved = getSavedCustomCurrencies().find((c) => c.code === clean);
+    if (saved) return saved;
+    const pop = POPULAR_EXTRA_CURRENCIES.find((c) => c.code === clean);
+    if (pop) return pop;
+    if (isValidCurrencyCode(clean)) {
+      return { code: clean, symbol: `${clean} `, name: clean, toHkd: 1, zeroDec: false, isCustom: true };
+    }
+    return CURRENCIES[0];
+  }
+
+  function getAllCurrencies(trip = null) {
+    const list = [...CURRENCIES];
+    const seen = new Set(list.map((c) => c.code));
+    for (const c of getSavedCustomCurrencies()) {
+      if (isValidCurrencyCode(c.code) && !seen.has(c.code)) {
+        seen.add(c.code);
+        list.push({ ...c, isCustom: true });
+      }
+    }
+    if (trip && typeof trip === 'object') {
+      const extraCodes = [
+        trip.baseCurrency,
+        trip.defaultExpenseCurrency,
+        ...Object.keys(trip.rates || {}),
+        ...(trip.expenses || []).map((e) => e.currency)
+      ];
+      for (const raw of extraCodes) {
+        const code = String(raw || '').toUpperCase().trim();
+        if (isValidCurrencyCode(code) && !seen.has(code)) {
+          seen.add(code);
+          list.push({ ...getCurrencyMeta(code), isCustom: true });
+        }
+      }
+    }
+    return list;
   }
 
   function getCategoryMeta(id) {
@@ -68,9 +134,9 @@
   function makeDefaultRates(baseCode = 'HKD') {
     const base = getCurrencyMeta(baseCode);
     const rates = {};
-    for (const c of CURRENCIES) {
+    for (const c of getAllCurrencies()) {
       if (c.code === base.code) rates[c.code] = 1;
-      else rates[c.code] = roundRate(c.toHkd / base.toHkd);
+      else rates[c.code] = roundRate((Number(c.toHkd) || 1) / (Number(base.toHkd) || 1));
     }
     return rates;
   }
@@ -211,8 +277,8 @@
     const subtotal = Math.max(0, roundMoney(Number(exp.amount) || 0));
     const taxPct = Math.max(0, Number(exp.taxPct) || 0);
     const finalOrig = roundMoney(subtotal * (1 + taxPct / 100));
-    const rawCur = exp.currency || trip.baseCurrency || 'HKD';
-    const cur = CURRENCIES.some((c) => c.code === rawCur) ? rawCur : (trip.baseCurrency || 'HKD');
+    const rawCur = String(exp.currency || trip.baseCurrency || 'HKD').toUpperCase().trim();
+    const cur = isValidCurrencyCode(rawCur) ? rawCur : (trip.baseCurrency || 'HKD');
     const rate = cur === trip.baseCurrency
       ? 1
       : Math.max(0.00001, Number(exp.customRate) || Number(trip.rates[cur]) || 1);
@@ -330,19 +396,21 @@
 
   function normalizeTrip(raw) {
     if (!raw || typeof raw !== 'object') return makeTrip();
-    const baseCurrency = CURRENCIES.some((c) => c.code === raw.baseCurrency) ? raw.baseCurrency : 'HKD';
+    const rawBase = String(raw.baseCurrency || '').toUpperCase().trim();
+    const baseCurrency = isValidCurrencyCode(rawBase) ? rawBase : 'HKD';
     const members = Array.isArray(raw.members) && raw.members.length >= 2
       ? raw.members.map((m, i) => ({ id: m.id || `m_${i}`, name: (m.name || `朋友${i + 1}`).trim() || `朋友${i + 1}` }))
       : makeDefaultMembers();
     const defRates = makeDefaultRates(baseCurrency);
     const rates = { ...defRates, ...(raw.rates || {}) };
     rates[baseCurrency] = 1;
+    const rawDefExp = String(raw.defaultExpenseCurrency || '').toUpperCase().trim();
     return {
       id: raw.id || uid('trip'),
       title: (raw.title || '朋友飯局').trim() || '朋友飯局',
       type: raw.type === 'travel' ? 'travel' : 'dinner',
       baseCurrency,
-      defaultExpenseCurrency: CURRENCIES.some((c) => c.code === raw.defaultExpenseCurrency) ? raw.defaultExpenseCurrency : baseCurrency,
+      defaultExpenseCurrency: isValidCurrencyCode(rawDefExp) ? rawDefExp : baseCurrency,
       rates,
       customRateCodes: (raw.customRateCodes && typeof raw.customRateCodes === 'object') ? raw.customRateCodes : {},
       fxUpdatedAt: raw.fxUpdatedAt || null,
@@ -367,6 +435,7 @@
       currentTrip: makeTrip({ title: '朋友飯局', type: 'dinner', baseCurrency: 'HKD' }),
       history: [],
       savedFriends: [],
+      customCurrencies: [],
       payNote: '',
       shareStyle: 'compact', // 'compact' | 'detailed'
       proUnlocked: false,
@@ -390,6 +459,28 @@
     }).slice(0, 24);
   }
 
+  function sanitizeCustomCurrencies(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const seen = new Set(CURRENCIES.map((c) => c.code));
+    const out = [];
+    for (const item of rawList) {
+      if (!item || typeof item !== 'object') continue;
+      const code = String(item.code || '').toUpperCase().trim();
+      if (!isValidCurrencyCode(code) || seen.has(code)) continue;
+      seen.add(code);
+      out.push({
+        code,
+        symbol: String(item.symbol || `${code} `).slice(0, 6),
+        name: String(item.name || code).trim().slice(0, 12) || code,
+        toHkd: Math.max(0.00001, Number(item.toHkd) || 1),
+        zeroDec: !!item.zeroDec,
+        isCustom: true
+      });
+      if (out.length >= MAX_CUSTOM_CURRENCIES) break;
+    }
+    return out;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -404,6 +495,7 @@
         currentTrip,
         history,
         savedFriends: Array.isArray(parsed.savedFriends) ? parsed.savedFriends.slice(0, 24) : [],
+        customCurrencies: sanitizeCustomCurrencies(parsed.customCurrencies),
         shareStyle: parsed.shareStyle === 'detailed' ? 'detailed' : 'compact',
         proUnlocked: !!parsed.proUnlocked,
         tipCount: Number(parsed.tipCount) || 0,
@@ -944,10 +1036,15 @@
   }
 
   // ---------- Render: Settings Tab ----------
-  function populateCurrencySelect(selectEl, selectedCode) {
-    selectEl.innerHTML = CURRENCIES.map((c) =>
-      `<option value="${c.code}"${c.code === selectedCode ? ' selected' : ''}>${c.code} ${c.name}</option>`
-    ).join('');
+  function populateCurrencySelect(selectEl, selectedCode, { allowAddOption = false } = {}) {
+    const all = getAllCurrencies(state.currentTrip);
+    const opts = all.map((c) =>
+      `<option value="${escHtml(c.code)}"${c.code === selectedCode ? ' selected' : ''}>${escHtml(c.code)} ${escHtml(c.name)}</option>`
+    );
+    if (allowAddOption) {
+      opts.push('<option value="__ADD_CUSTOM__">＋ 新增自訂旅行幣種…</option>');
+    }
+    selectEl.innerHTML = opts.join('');
   }
 
   let fxSyncBusy = false;
@@ -1020,7 +1117,7 @@
       if (forceOverwriteCustom) t.customRateCodes = {};
 
       let updatedCount = 0;
-      for (const c of CURRENCIES) {
+      for (const c of getAllCurrencies(t)) {
         if (c.code === base) {
           t.rates[c.code] = 1;
           continue;
@@ -1068,17 +1165,26 @@
     renderFxSyncStatus();
 
     const customMap = t.customRateCodes || {};
-    const foreignCurrencies = CURRENCIES.filter((c) => c.code !== t.baseCurrency);
+    const allForeign = getAllCurrencies(t).filter((c) => c.code !== t.baseCurrency);
+    // Show user-added custom currencies at the top for quick visibility
+    const foreignCurrencies = [
+      ...allForeign.filter((c) => !isBuiltInCurrency(c.code)),
+      ...allForeign.filter((c) => isBuiltInCurrency(c.code))
+    ];
     $('fxRatesGrid').innerHTML = foreignCurrencies.map((c) => {
-      const val = t.rates[c.code] ?? roundRate(c.toHkd / getCurrencyMeta(t.baseCurrency).toHkd);
-      const isCustom = !!customMap[c.code];
+      const val = t.rates[c.code] ?? roundRate((Number(c.toHkd) || 1) / (Number(getCurrencyMeta(t.baseCurrency).toHkd) || 1));
+      const isCustomRate = !!customMap[c.code];
+      const isCustomCur = !isBuiltInCurrency(c.code);
+      const delBtn = isCustomCur
+        ? `<button type="button" class="fx-del-btn" data-del-cur="${escHtml(c.code)}" title="移除自訂幣種" aria-label="移除 ${escHtml(c.code)}">✕</button>`
+        : '';
       return `
         <div class="fx-rate-item">
           <div class="fx-rate-head">
-            <span>1 ${c.code}${isCustom ? '<span class="fx-custom-tag">自訂</span>' : ''}</span>
-            <span>${c.name}</span>
+            <span>1 ${escHtml(c.code)}${isCustomRate ? '<span class="fx-custom-tag">自訂</span>' : (isCustomCur ? '<span class="fx-custom-tag">新增</span>' : '')}</span>
+            <span>${escHtml(c.name)}${delBtn}</span>
           </div>
-          <input type="number" class="fx-rate-input tabular" data-fx-code="${c.code}" inputmode="decimal" step="any" min="0" value="${val}">
+          <input type="number" class="fx-rate-input tabular" data-fx-code="${escHtml(c.code)}" inputmode="decimal" step="any" min="0" value="${val}">
         </div>
       `;
     }).join('');
@@ -1103,6 +1209,141 @@
           showToast(`已手動鎖定 ${code} 匯率為 ${state.currentTrip.rates[code]}`);
         }
       });
+    });
+
+    document.querySelectorAll('[data-del-cur]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (guardCollabLocked()) return;
+        const code = btn.dataset.delCur;
+        const usedInExp = state.currentTrip.expenses.some((e) => e.currency === code);
+        if (usedInExp) {
+          showToast(`目前有消費使用 ${code}，請先修改或刪除相關消費`);
+          return;
+        }
+        state.customCurrencies = (state.customCurrencies || []).filter((c) => c.code !== code);
+        delete state.currentTrip.rates[code];
+        if (state.currentTrip.customRateCodes) delete state.currentTrip.customRateCodes[code];
+        if (state.currentTrip.defaultExpenseCurrency === code) {
+          state.currentTrip.defaultExpenseCurrency = state.currentTrip.baseCurrency;
+        }
+        saveState();
+        renderAll();
+        syncCollabMeta(`移除了自訂幣種 ${code}`);
+        showToast(`已移除自訂幣種 ${code}`);
+      });
+    });
+  }
+
+  // ---------- Add Custom Travel Currency Sheet ----------
+  let addCurrencyReturnToExpense = false;
+
+  function openAddCurrencySheet({ returnToExpense = false } = {}) {
+    if (guardCollabLocked()) return;
+    addCurrencyReturnToExpense = !!returnToExpense;
+    const base = state.currentTrip.baseCurrency || 'HKD';
+    if ($('addCurBaseLabel')) $('addCurBaseLabel').textContent = base;
+    $('inputCustomCurCode').value = '';
+    $('inputCustomCurName').value = '';
+    $('inputCustomCurRate').value = '';
+
+    const existingSet = new Set(getAllCurrencies(state.currentTrip).map((c) => c.code));
+    const chipsWrap = $('popularCustomCurChips');
+    if (chipsWrap) {
+      const avail = POPULAR_EXTRA_CURRENCIES.filter((c) => !existingSet.has(c.code));
+      chipsWrap.innerHTML = avail.length > 0
+        ? avail.map((c) => `<button type="button" class="pill-chip" data-pop-cur="${escHtml(c.code)}">${escHtml(c.code)} ${escHtml(c.name)}</button>`).join('')
+        : '<span style="font-size:12px;color:var(--text-muted);">所有熱門旅行幣種均已加入，可直接輸入任意 3 位幣種碼。</span>';
+      chipsWrap.querySelectorAll('[data-pop-cur]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const meta = POPULAR_EXTRA_CURRENCIES.find((x) => x.code === b.dataset.popCur);
+          if (!meta) return;
+          $('inputCustomCurCode').value = meta.code;
+          $('inputCustomCurName').value = meta.name;
+          const refRate = roundRate(meta.toHkd / (Number(getCurrencyMeta(base).toHkd) || 1));
+          $('inputCustomCurRate').placeholder = `留空自動抓線上價（參考 ≈ ${refRate}）`;
+        });
+      });
+    }
+    openSheet('sheetAddCurrency');
+  }
+
+  if ($('btnOpenAddCurrency')) {
+    $('btnOpenAddCurrency').addEventListener('click', () => openAddCurrencySheet({ returnToExpense: false }));
+  }
+
+  if ($('btnConfirmAddCurrency')) {
+    $('btnConfirmAddCurrency').addEventListener('click', async () => {
+      if (guardCollabLocked()) return;
+      const code = ($('inputCustomCurCode').value || '').toUpperCase().trim();
+      if (!isValidCurrencyCode(code)) {
+        showToast('請輸入 3 位英文字母幣種碼（例如 MYR、VND、ISK）');
+        return;
+      }
+      const existingAll = getAllCurrencies(state.currentTrip);
+      if (existingAll.some((c) => c.code === code)) {
+        showToast(`${code} 已經喺幣種清單入面啦`);
+        closeSheet('sheetAddCurrency');
+        if (addCurrencyReturnToExpense && expDraft) {
+          expDraft.currency = code;
+          populateCurrencySelect($('selectExpCurrency'), code, { allowAddOption: true });
+          renderExpenseSheetUI();
+        }
+        return;
+      }
+      if ((state.customCurrencies || []).length >= MAX_CUSTOM_CURRENCIES) {
+        showToast(`最多可同時新增 ${MAX_CUSTOM_CURRENCIES} 種自訂幣種，請先移除唔用嘅幣種`);
+        return;
+      }
+
+      const pop = POPULAR_EXTRA_CURRENCIES.find((x) => x.code === code);
+      const name = ($('inputCustomCurName').value || '').trim().slice(0, 12) || (pop ? pop.name : code);
+      const manualRate = Number($('inputCustomCurRate').value);
+      const base = state.currentTrip.baseCurrency || 'HKD';
+      const baseToHkd = Number(getCurrencyMeta(base).toHkd) || 1;
+      const fallbackRate = pop ? roundRate(pop.toHkd / baseToHkd) : 1;
+
+      const newMeta = {
+        code,
+        symbol: pop ? pop.symbol : `${code} `,
+        name,
+        toHkd: manualRate > 0 ? roundRate(manualRate * baseToHkd) : (pop ? pop.toHkd : 1),
+        zeroDec: pop ? !!pop.zeroDec : false,
+        isCustom: true
+      };
+
+      if (!Array.isArray(state.customCurrencies)) state.customCurrencies = [];
+      state.customCurrencies.push(newMeta);
+      state.currentTrip.rates[code] = manualRate > 0 ? roundRate(manualRate) : fallbackRate;
+      if (manualRate > 0) {
+        if (!state.currentTrip.customRateCodes) state.currentTrip.customRateCodes = {};
+        state.currentTrip.customRateCodes[code] = true;
+      }
+
+      saveState();
+      closeSheet('sheetAddCurrency');
+      renderAll();
+
+      if (addCurrencyReturnToExpense && expDraft) {
+        expDraft.currency = code;
+        expDraft.customRate = null;
+        expDraft.showCustomFx = false;
+        populateCurrencySelect($('selectExpCurrency'), code, { allowAddOption: true });
+        renderExpenseSheetUI();
+      }
+
+      syncCollabMeta(`新增了旅行幣種 ${code}`);
+      if (manualRate > 0) {
+        showToast(`已新增 ${code}（${name}）並鎖定匯率 ${state.currentTrip.rates[code]} ✓`);
+      } else {
+        showToast(`已新增 ${code}（${name}），正在抓取最新線上匯率…`);
+        syncLiveExchangeRates({ silent: true, forceOverwriteCustom: false }).then((ok) => {
+          if (ok) {
+            syncCollabMeta(`同步了 ${code} 最新匯率`);
+            if (expDraft && expDraft.currency === code) renderExpenseSheetUI();
+            showToast(`已自動取得 ${code} 線上匯率：1 ${code} = ${state.currentTrip.rates[code]} ${base} ✓`);
+          }
+        });
+      }
     });
   }
 
@@ -1162,7 +1403,7 @@
       $('btnDeleteExpInSheet').style.display = 'none';
     }
 
-    populateCurrencySelect($('selectExpCurrency'), expDraft.currency);
+    populateCurrencySelect($('selectExpCurrency'), expDraft.currency, { allowAddOption: true });
     $('inputExpTitle').value = expDraft.title;
     $('inputExpAmount').value = expDraft.amount === '' ? '' : expDraft.amount;
     $('inputExpCustomTax').value = expDraft.isCustomTax ? expDraft.taxPct : '';
@@ -1459,6 +1700,11 @@
   // Expense sheet input listeners
   $('selectExpCurrency').addEventListener('change', (e) => {
     if (!expDraft) return;
+    if (e.target.value === '__ADD_CUSTOM__') {
+      e.target.value = expDraft.currency;
+      openAddCurrencySheet({ returnToExpense: true });
+      return;
+    }
     expDraft.currency = e.target.value;
     expDraft.customRate = null;
     expDraft.showCustomFx = false;
