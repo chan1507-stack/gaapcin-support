@@ -2236,13 +2236,19 @@
     renderShareCardCanvas(state.currentTrip);
   });
 
+  const DEFAULT_TRIP_TITLES = new Set(['', '朋友飯局', '旅行夾錢', '下一次旅行', '多人協作活動']);
+
+  function defaultTitleForType(type) {
+    return type === 'travel' ? '旅行夾錢' : '朋友飯局';
+  }
+
   // Settings bindings
   $('inputTripTitle').addEventListener('input', (e) => {
     if (guardCollabLocked()) {
       e.target.value = state.currentTrip.title;
       return;
     }
-    state.currentTrip.title = e.target.value.trim() || '朋友飯局';
+    state.currentTrip.title = e.target.value.trim() || defaultTitleForType(state.currentTrip.type);
     saveState();
     renderHeader();
   });
@@ -2257,10 +2263,16 @@
       return;
     }
     state.currentTrip.type = val;
+    const curTitle = (state.currentTrip.title || '').trim();
+    if (DEFAULT_TRIP_TITLES.has(curTitle)) {
+      state.currentTrip.title = defaultTitleForType(val);
+      $('inputTripTitle').value = state.currentTrip.title;
+    }
     saveState();
     renderHeader();
     renderExpensesTab();
-    syncCollabMeta('切換了活動類型');
+    renderSettleTab();
+    syncCollabMeta(`切換活動類型為${val === 'travel' ? '旅行' : '飯局'}`);
   });
 
   $('selectBaseCurrency').addEventListener('change', (e) => {

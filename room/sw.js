@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaapcin-aa-split-v5';
+const CACHE_NAME = 'gaapcin-aa-split-v6';
 const ASSETS = [
   './',
   './index.html',
