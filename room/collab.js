@@ -18,7 +18,7 @@
     appId: '1:379614049922:web:838dc77e60b0b3dc73669b'
   };
 
-  const FIREBASE_SDK_VERSION = '10.14.1';
+  const FIREBASE_SDK_VERSION = '13.4.0';
   const ROOM_TTL_DAYS = 30;
   const ROOM_TTL_MS = ROOM_TTL_DAYS * 24 * 60 * 60 * 1000;
   const WEB_ROOM_BASE_URL = 'https://chan1507-stack.github.io/gaapcin-support/room/';
@@ -609,15 +609,23 @@
 
   function loadScriptOnce(src) {
     return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[src="${src}"]`)) {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing && existing.dataset.loaded === '1') {
         resolve();
         return;
       }
+      if (existing) existing.remove();
       const s = document.createElement('script');
       s.src = src;
       s.async = true;
-      s.onload = () => resolve();
-      s.onerror = () => reject(new Error(`無法載入同步元件 (${src})`));
+      s.onload = () => {
+        s.dataset.loaded = '1';
+        resolve();
+      };
+      s.onerror = () => {
+        s.remove();
+        reject(new Error('無法載入雲端同步元件（如在沙盒預覽視窗中會被攔截，請用 Safari / Chrome 開啟網頁連結測試）'));
+      };
       document.head.appendChild(s);
     });
   }
