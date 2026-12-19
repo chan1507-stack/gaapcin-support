@@ -3296,12 +3296,48 @@
     });
   }
 
+  let lastFailedJoinCode = '';
+
+  function setCollabJoinBanner(mode, title, sub, retryCode = '') {
+    const el = $('collabJoinBanner');
+    if (!el) return;
+    if (!mode || mode === 'hide') {
+      el.style.display = 'none';
+      el.classList.remove('error');
+      lastFailedJoinCode = '';
+      return;
+    }
+    el.style.display = 'flex';
+    el.classList.toggle('error', mode === 'error');
+    if ($('collabJoinTitle')) $('collabJoinTitle').textContent = title || '';
+    if ($('collabJoinSub')) $('collabJoinSub').textContent = sub || '';
+    const retryBtn = $('btnRetryJoinRoom');
+    if (retryBtn) {
+      lastFailedJoinCode = retryCode || '';
+      retryBtn.style.display = (mode === 'error' && retryCode) ? 'inline-flex' : 'none';
+    }
+  }
+
+  if ($('btnRetryJoinRoom')) {
+    $('btnRetryJoinRoom').addEventListener('click', () => {
+      if (lastFailedJoinCode) {
+        performJoinCollabRoom(lastFailedJoinCode, { autoFromUrl: true, archiveCurrent: false });
+      }
+    });
+  }
+
   async function performJoinCollabRoom(code, { autoFromUrl = false, archiveCurrent = false } = {}) {
     const api = getCollabApi();
     if (!api || collabBusy) return;
     collabBusy = true;
+    const fmtCode = api.formatRoomCode(code);
     const btn = $('btnJoinCollabRoom');
     if (btn) { btn.disabled = true; btn.textContent = '加入中…'; }
+    setCollabJoinBanner(
+      'loading',
+      `⏳ 正在載入協作房間（${fmtCode}）…`,
+      '正在從雲端同步成員與消費紀錄，請稍候片刻'
+    );
     try {
       const res = await api.joinRoom(code, makeCollabCallbacks());
       if (archiveCurrent && state.currentTrip.expenses.length > 0 && state.currentTrip.collabRoomCode !== code) {
@@ -3310,6 +3346,7 @@
         snap.collabRoomCode = '';
         state.history.unshift(snap);
       }
+      setCollabJoinBanner('hide');
       handleRemoteCollabUpdate(res.trip, res.meta);
       if ($('inputJoinRoomCode')) $('inputJoinRoomCode').value = '';
       closeSheet('sheetCollabRoom');
@@ -3320,7 +3357,12 @@
         setTimeout(openIdentityPickerSheet, 320);
       }
     } catch (err) {
-      showToast((err && err.message) ? err.message : '加入房間失敗，請檢查房號或網絡');
+      const msg = (err && err.message) ? err.message : '加入房間失敗，請檢查房號或網絡';
+      const hint = isAndroidBrowser()
+        ? `${msg} · 如喺 WhatsApp／微信內置瀏覽器開啟，請按右上角 ⋮ 揀「以 Chrome 開啟」`
+        : `${msg} · 請檢查網絡連線後按重試`;
+      setCollabJoinBanner('error', `⚠️ 暫時未能載入房間 ${fmtCode}`, hint, code);
+      showToast(msg);
     } finally {
       collabBusy = false;
       if (btn) { btn.disabled = false; btn.textContent = '加入'; }

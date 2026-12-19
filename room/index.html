@@ -9,6 +9,9 @@
   <meta name="theme-color" content="#132A3E">
   <meta name="apple-itunes-app" content="app-id=6847173751">
   <script>window.GAAPCIN_WEB_LINK_MODE = true;</script>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
   <title>夾錢 · 極簡旅行／飯局 AA 分帳</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -62,6 +65,15 @@
         <button type="button" class="collab-pill-btn" id="btnStripPickMe">👤 我係…</button>
         <button type="button" class="collab-pill-btn primary" id="btnStripOpenRoom">QR 邀請</button>
       </div>
+    </div>
+
+    <!-- Room Connecting / Error Retry Banner (prevents blank 0-expense confusion while loading) -->
+    <div class="collab-join-banner" id="collabJoinBanner" style="display:none;" role="status" aria-live="polite">
+      <div class="collab-join-text">
+        <div class="collab-join-title" id="collabJoinTitle">⏳ 正在載入多人協作房間…</div>
+        <div class="collab-join-sub" id="collabJoinSub">正在同步雲端帳單，請稍候片刻</div>
+      </div>
+      <button type="button" class="collab-join-retry-btn" id="btnRetryJoinRoom" style="display:none;">🔄 重試</button>
     </div>
 
     <!-- Main Tab Panels -->

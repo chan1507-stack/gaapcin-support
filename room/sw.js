@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gaapcin-aa-split-v9';
+const CACHE_NAME = 'gaapcin-aa-split-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -31,18 +31,25 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  let reqUrl;
+  try {
+    reqUrl = new URL(event.request.url);
+  } catch (e) {
+    return;
+  }
+  // Never intercept cross-origin requests (Firebase Firestore Listen/Write, Auth, gstatic, FX API)
+  if (reqUrl.origin !== self.location.origin) return;
+
+  // Network-first for same-origin assets so Android/iOS browsers always pick up updates immediately
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const fetchPromise = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

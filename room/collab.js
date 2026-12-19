@@ -641,19 +641,79 @@
     });
   }
 
+  function withTimeout(promise, ms, errMsg) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(errMsg || '連線逾時，請檢查網絡')), ms);
+      promise.then(
+        (v) => { clearTimeout(timer); resolve(v); },
+        (e) => { clearTimeout(timer); reject(e); }
+      );
+    });
+  }
+
+  function decodeFirestoreValue(val) {
+    if (!val || typeof val !== 'object') return null;
+    if ('nullValue' in val) return null;
+    if ('booleanValue' in val) return !!val.booleanValue;
+    if ('integerValue' in val) return Number(val.integerValue);
+    if ('doubleValue' in val) return Number(val.doubleValue);
+    if ('stringValue' in val) return String(val.stringValue);
+    if ('timestampValue' in val) return { toMillis: () => Date.parse(val.timestampValue) || 0 };
+    if ('arrayValue' in val) {
+      const vals = (val.arrayValue && val.arrayValue.values) || [];
+      return vals.map(decodeFirestoreValue);
+    }
+    if ('mapValue' in val) {
+      const out = {};
+      const fields = (val.mapValue && val.mapValue.fields) || {};
+      Object.keys(fields).forEach((k) => {
+        out[k] = decodeFirestoreValue(fields[k]);
+      });
+      return out;
+    }
+    return null;
+  }
+
+  async function fetchRoomViaRest(roomCode, authInstance) {
+    const user = authInstance && authInstance.currentUser;
+    if (!user) throw new Error('尚未完成匿名驗證');
+    const idToken = await withTimeout(user.getIdToken(), 8000, '取得驗證憑證逾時');
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_CONFIG.projectId)}/databases/(default)/documents/rooms/${encodeURIComponent(roomCode)}`;
+    const res = await withTimeout(fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json'
+      }
+    }), 10000, '連線至雲端房間逾時，請確認網絡或改用 Chrome / Safari 開啟');
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new Error(`無法讀取雲端房間（HTTP ${res.status}）`);
+    }
+    const json = await res.json();
+    const fields = (json && json.fields) || {};
+    const doc = {};
+    Object.keys(fields).forEach((k) => {
+      doc[k] = decodeFirestoreValue(fields[k]);
+    });
+    return doc;
+  }
+
   async function ensureFirebaseReady() {
     if (!isFirebaseConfigured()) {
       return { mode: 'demo', uid: getDemoUid() };
     }
     if (fbDb && fbUid) {
-      return { mode: 'firebase', db: fbDb, uid: fbUid };
+      return { mode: 'firebase', db: fbDb, auth: fbAuth, uid: fbUid };
     }
     if (!fbLoadPromise) {
       fbLoadPromise = (async () => {
         const base = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
-        await loadScriptOnce(`${base}/firebase-app-compat.js`);
-        await loadScriptOnce(`${base}/firebase-auth-compat.js`);
-        await loadScriptOnce(`${base}/firebase-firestore-compat.js`);
+        await withTimeout(loadScriptOnce(`${base}/firebase-app-compat.js`), 12000, '載入雲端元件逾時，請檢查網絡連線');
+        await withTimeout(Promise.all([
+          loadScriptOnce(`${base}/firebase-auth-compat.js`),
+          loadScriptOnce(`${base}/firebase-firestore-compat.js`)
+        ]), 12000, '載入雲端元件逾時，請檢查網絡連線');
 
         if (!window.firebase) throw new Error('Firebase SDK 初始化失敗');
         const app = window.firebase.apps && window.firebase.apps.length
@@ -663,18 +723,40 @@
         fbAuth = window.firebase.auth(app);
         fbDb = window.firebase.firestore(app);
 
-        // Best practice for iOS Capacitor WKWebView compatibility
+        // Best practice for Android WebViews (WhatsApp/WeChat/Chrome) & iOS Capacitor WKWebView:
+        // force classic XHR long-polling without fetch streams and preserve default host with merge:true.
         try {
-          fbDb.settings({ experimentalAutoDetectLongPolling: true });
-        } catch (e) {}
+          fbDb.settings({
+            experimentalForceLongPolling: true,
+            useFetchStreams: false,
+            merge: true
+          });
+        } catch (e) {
+          try {
+            fbDb.settings({ experimentalAutoDetectLongPolling: true, merge: true });
+          } catch (e2) {}
+        }
 
         if (!fbAuth.currentUser) {
-          const cred = await fbAuth.signInAnonymously();
-          fbUid = cred.user.uid;
+          try {
+            const cred = await withTimeout(fbAuth.signInAnonymously(), 10000, '雲端匿名登入逾時');
+            fbUid = cred.user.uid;
+          } catch (authErr) {
+            // Fallback for Android in-app browsers / Incognito where IndexedDB persistence is restricted
+            try {
+              if (window.firebase.auth && window.firebase.auth.Auth && window.firebase.auth.Auth.Persistence) {
+                await fbAuth.setPersistence(window.firebase.auth.Auth.Persistence.NONE);
+              }
+              const cred2 = await withTimeout(fbAuth.signInAnonymously(), 10000, '雲端匿名登入失敗，請改用 Chrome / Safari 開啟');
+              fbUid = cred2.user.uid;
+            } catch (authErr2) {
+              throw authErr2 || authErr;
+            }
+          }
         } else {
           fbUid = fbAuth.currentUser.uid;
         }
-        return { mode: 'firebase', db: fbDb, uid: fbUid };
+        return { mode: 'firebase', db: fbDb, auth: fbAuth, uid: fbUid };
       })().catch((err) => {
         fbLoadPromise = null;
         throw err;
@@ -835,11 +917,22 @@
       return { ...parsed, mode: 'demo', uid: ctx.uid };
     }
 
-    const snap = await ctx.db.collection('rooms').doc(roomCode).get();
-    if (!snap.exists) {
+    // Try fast single-request Firestore REST read first (avoids WebChannel hangs on Android WebViews),
+    // falling back cleanly to SDK .get() if needed.
+    let data = null;
+    try {
+      data = await fetchRoomViaRest(roomCode, ctx.auth);
+    } catch (restErr) {
+      const snap = await withTimeout(
+        ctx.db.collection('rooms').doc(roomCode).get(),
+        12000,
+        '讀取雲端房間逾時，請檢查網絡或改用 Chrome / Safari 開啟'
+      );
+      if (snap.exists) data = snap.data() || {};
+    }
+    if (!data) {
       throw new Error('找不到此房間，可能代碼有誤或已超過 30 日自動清除');
     }
-    const data = snap.data() || {};
     const parsed = roomDocToTrip(data);
     if (parsed.meta.expireAtMs && parsed.meta.expireAtMs < Date.now()) {
       throw new Error('呢個協作房間已超過 30 日保存期並已過期');
